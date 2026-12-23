@@ -11,15 +11,21 @@ O [MyInstants](https://www.myinstants.com/pt/index/br/) dentro do Adobe Premiere
 
 ## Instalar
 
-Baixe o `.zip` em [Releases](https://github.com/DaviGerhardt/ForeverSound/releases), extraia e dê dois cliques no `Instalar.bat`. Depois abra o Premiere: **Janela > Extensões > ForeverSound**.
+Baixe o `ForeverSound-Setup-v….exe` em [Releases](https://github.com/DaviGerhardt/ForeverSound/releases) e dê dois cliques. Depois, no Premiere: **Janela > Extensões > ForeverSound**.
 
-Precisa do Premiere Pro 2022 ou mais novo, no Windows.
+Já tem uma versão antiga? O painel avisa e atualiza com um clique. Rodar o instalador novo por cima também atualiza. Sons, favoritos e histórico ficam como estão.
 
-## Testes
+Precisa do Premiere Pro 2022 ou mais novo, no Windows. Não usa a Creative Cloud.
 
-```
-node test/corte.js <pasta com mp3>
-SONS=<pasta> node test/painel.js <pasta para fotos>
-```
+## Para quem mexe no código
+
+| | |
+|---|---|
+| Painel | `extension/` |
+| Instalador (Inno Setup) | `release/setup/`, `node release/build.js` |
+| Logo e imagens | `node release/arte.js` |
+| Testes | `test/` |
+
+Cada push na `main` testa o instalador no Windows, sem publicar. Para publicar: suba a versão no `manifest.xml` e no `latest.json` e rode **Publicar versao** em Actions.
 
 O ForeverSound não tem ligação com o MyInstants nem com a Adobe.

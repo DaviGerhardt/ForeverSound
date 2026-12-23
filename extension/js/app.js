@@ -94,7 +94,7 @@
   // ---------- um som na tela ----------
   function meta(s) {
     const m = M.info[s.id]; if (!m) return;
-    each(s.id, function (el) { el.classList.remove('bad'); const x = el.querySelector('.m'); x.textContent = el._when ? el._when() : E.sec(m.dur) + ' · ' + E.dbt(E.gainOf(s)); });
+    each(s.id, function (el) { el.classList.remove('bad'); const x = el.querySelector('.m'); x.textContent = el._when ? el._when() : E.sec(m.dur); });
   }
   function bad(s) { each(s.id, function (el) { el.classList.add('bad'); if (!el._when) el.querySelector('.m').textContent = 'Não carregou'; }); }
 
@@ -125,11 +125,12 @@
   function star(el, s) { const b = el.querySelector('.star'), on = FS.favs.has(s.id); b.classList.toggle('on', on); b.title = on ? 'Tirar dos favoritos' : 'Favoritar'; b.setAttribute('aria-label', b.title); }
   function tile(s) {
     const m = M.info[s.id], el = mk('div', 'tile', button(s, 92) + '<button class="open" title="Abrir o som"><span class="n">' + esc(s.n) + '</span><span class="m"></span></button><button class="star">' + icon('star', 16) + '</button>');
-    wire(el, s); if (m) el.querySelector('.m').textContent = E.sec(m.dur) + ' · ' + E.dbt(E.gainOf(s)); seen.observe(el);
+    wire(el, s); if (m) el.querySelector('.m').textContent = E.sec(m.dur); seen.observe(el);
     return el;
   }
 
   // ---------- arrastar para o Premiere ----------
+  let dragging = false;
   function draggable(el, s) {
     let file = null, snap = null, db = 0;
     el.addEventListener('dragstart', function (ev) {
@@ -145,11 +146,11 @@
       dt.effectAllowed = 'copy'; dt.setData('com.adobe.cep.dnd.file.0', file); dt.setData('text/uri-list', 'file:///' + encodeURI(file.replace(/\\/g, '/')).replace(/#/g, '%23')); dt.setData('text/plain', file);
       const b = el.querySelector('.btn3 svg'); if (b) dt.setDragImage(b, 40, 40);
       M.pin(s.id, true); snap = M.snapshot(file); M.track(file, 10 * 60 * 1000);
-      toast('Solte na timeline do Premiere');
+      dragging = true; toast('Solte na timeline do Premiere');
     });
     el.addEventListener('dragend', async function () {
-      if (!file) return; const f = file, d = db; file = null;
-      const r = await M.dropped(f, snap, d);
+      if (!file) return; const f = file, d = db; file = null; let r;
+      try { r = await M.dropped(f, snap, d); } finally { dragging = false; }
       if (!r) { if (!FS.history.has(s.id) && !FS.favs.has(s.id)) M.pin(s.id, false); $('#toast').classList.remove('on'); return; }
       used(s, f, d);
       if (r.where && !r.vol) toast('Entrou na ' + r.where + ', mas não consegui ajustar o volume. Coloque ' + E.dbt(d) + ' no clipe.', true);
@@ -264,8 +265,8 @@
     box.appendChild(p);
     L.forEach(function (h) {
       const s = { id: h.id, n: h.n, c: h.c, u: h.u }, el = mk('div', 'row', button(s, 46) + '<button class="open" title="Abrir o som"><span class="n">' + esc(s.n) + '</span><span class="m"></span></button><button class="star">' + icon('star', 16) + '</button>' + (fv ? '' : '<button class="ic rm" title="Tirar do histórico (o arquivo continua no PC)" aria-label="Tirar do histórico">' + icon('x', 14) + '</button>'));
-      if (!fv) { el._h = h; el._when = function () { return (h.t === 'u' ? 'Usado ' : 'Baixado ') + when(h.at) + ' · ' + E.dbt(h.db || 0); }; el.querySelector('.rm').addEventListener('click', function () { unhist(h); }); }
-      wire(el, s); const m = M.info[s.id]; el.querySelector('.m').textContent = el._when ? el._when() : m ? E.sec(m.dur) + ' · ' + E.dbt(E.gainOf(s)) : ''; if (fv) seen.observe(el); box.appendChild(el);
+      if (!fv) { el._h = h; el._when = function () { return (h.t === 'u' ? 'Usado ' : 'Baixado ') + when(h.at); }; el.querySelector('.rm').addEventListener('click', function () { unhist(h); }); }
+      wire(el, s); const m = M.info[s.id]; el.querySelector('.m').textContent = el._when ? el._when() : m ? E.sec(m.dur) : ''; if (fv) seen.observe(el); box.appendChild(el);
     });
     if (!L.length) box.appendChild(mk('p', 'empty', fv ? 'Clique na estrela de um som para guardar ele aqui.' : 'Os sons que você usar ou baixar aparecem aqui.'));
     else if (!fv) box.appendChild(mk('p', 'note', 'Tirar do histórico não mexe no arquivo do PC nem no projeto.'));
@@ -294,24 +295,47 @@
   }
 
   // ---------- atualizacao ----------
-  let newer = null, updating = false, lastCheck = 0;
+  const up = $('#up');
+  let newer = null, updating = false, lastCheck = 0, later = '', askT = 0;
   function say(t) { updMsg = t; const m = $('#updm'); if (m) m.textContent = t; }
   async function check(manual) {
     if (updating) return; lastCheck = Date.now(); if (manual) say('Procurando…');
     try {
       newer = await FS.updater.check(); const b = $('#upd'); b.hidden = !newer;
-      if (newer) { b.textContent = 'Atualizar para ' + newer.version; b.title = newer.notes; say('Versão ' + newer.version + ' disponível. Clique no botão azul no topo.'); } else if (manual) say('Você está na versão mais nova.');
+      if (newer) { b.textContent = 'Atualizar'; b.title = 'Versão ' + newer.version + ' disponível'; say('Versão ' + newer.version + ' disponível.'); if (manual) ask(); else if (later !== newer.version) soon(); } else if (manual) say('Você está na versão mais nova.');
     } catch (e) { if (manual) say('Não consegui verificar: ' + why(e) + '.'); }
   }
-  $('#upd').addEventListener('click', async function () {
-    if (updating || !newer) return; updating = true; const b = this;
+  // o aviso espera voce terminar: nao aparece com som aberto, tocando, digitando ou arrastando
+  function soon() { clearTimeout(askT); if (!newer || !up.hidden || later === newer.version) return; if (!$('#sheet').hidden || A.state().playing || FS.isField(document.activeElement) || !$('#menu').hidden || dragging || inserting) askT = setTimeout(soon, 1500); else ask(); }
+  function ask(err) {
+    if (!newer || updating) return; clearTimeout(askT); const t = String(newer.notes || '').slice(0, 600);
+    up.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Atualização do ForeverSound"><svg width="58" height="58"><use href="#logo"/></svg><h2>Versão ' + esc(newer.version) + ' disponível</h2><small>Você está na ' + esc(FS.version) + '</small>' + (t ? '<p>' + esc(t) + '</p>' : '') + '<div class="upb"><i></i></div><small class="ups' + (err ? ' bad' : '') + '">' + (err ? esc(err) : 'Pode atualizar com o Premiere aberto.') + '</small><div class="upa"><button class="b">Depois</button><button class="b yes">' + (err ? 'Tentar de novo' : 'Atualizar agora') + '</button></div></div>';
+    const B = up.querySelectorAll('button'); B[0].addEventListener('click', notNow); B[1].addEventListener('click', update); up.hidden = false; B[1].focus();
+  }
+  function notNow() { if (updating) return; if (newer) later = newer.version; up.hidden = true; }
+  async function update() {
+    if (updating || !newer) return; updating = true; A.stop(); up.firstChild.classList.add('run'); const m = up.querySelector('.ups'), bar = up.querySelector('.upb i'); m.classList.remove('bad');
     try {
-      const r = await FS.updater.apply(newer, function (t) { b.textContent = t; }); A.stop();
-      if (r.restart) { b.textContent = 'Feche e abra o Premiere'; } else { b.textContent = 'Pronto!'; setTimeout(function () { location.reload(); }, 600); }
-    } catch (e) { updating = false; b.textContent = 'Tentar de novo'; toast('Não deu para atualizar: ' + why(e), true); }
-  });
+      const r = await FS.updater.apply(newer, function (t, f) { m.textContent = t; bar.style.width = Math.round(f * 100) + '%'; });
+      FS.log('atualizado para ' + newer.version); reload(r.restart);
+    } catch (e) { updating = false; FS.log('atualizar', e.message); ask('Não deu para atualizar: ' + why(e) + '.'); }
+  }
+  // versao nova no disco: recarrega o painel (ou pede para reabrir o Premiere, se for preciso)
+  function reload(restart) {
+    updating = true; $('#upd').hidden = true;
+    if (!restart) { up.hidden = true; location.reload(); return; }
+    up.innerHTML = '<div role="dialog" aria-modal="true"><svg width="58" height="58"><use href="#logo"/></svg><h2>Atualização instalada</h2><p>Salve o projeto, feche e abra o Premiere para usar a versão nova.</p><div class="upa"><button class="b yes">Entendi</button></div></div>'; up.hidden = false; up.querySelector('button').addEventListener('click', function () { up.hidden = true; });
+  }
+  $('#upd').addEventListener('click', function () { ask(); });
   setTimeout(check, 3000); setInterval(check, 30 * 60 * 1000);
-  window.addEventListener('focus', function () { if (Date.now() - lastCheck > 5 * 60 * 1000) check(); });
+  window.addEventListener('focus', function () {
+    // o instalador rodou por fora, com o painel aberto
+    const v = updating || dragging || inserting ? '' : FS.updater.onDisk(); if (v && v !== FS.version) { reload(FS.updater.needsRestart()); return; }
+    if (Date.now() - lastCheck > 5 * 60 * 1000) check();
+  });
+  FS.updater.clean();
+  if (FS.config.seen && FS.updater.cmp(FS.version, FS.config.seen) > 0) toast('ForeverSound atualizado para a versão ' + FS.version);
+  if (FS.config.seen !== FS.version) { FS.config.seen = FS.version; FS.saveConfig(); }
 
   // ---------- busca com previsoes ----------
   const q = $('#q'), sug = $('#sug'); let sugT = 0, sugN = 0, pick = -1, sugL = [];
@@ -361,7 +385,7 @@
   });
   $('#reload').innerHTML = icon('reload', 17); $('#cfg').innerHTML = icon('cfg', 17); $('#sicon').innerHTML = icon('search', 16); $('#qx').innerHTML = icon('x', 14);
   $('#reload').addEventListener('click', function () { show(true); }); $('#cfg').addEventListener('click', function () { go({ tab: view.tab === 'cfg' && !view.q ? 'alta' : 'cfg' }); });
-  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') escape(); });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { if (!up.hidden) notNow(); else escape(); } });
 
   E.init({ icon: icon, face: face, lum: lum, why: why, toast: toast, play: play, sync: sync, fav: fav, download: download, insert: insert, draggable: draggable, changed: meta, escape: escape });
   FS.log('painel aberto, v' + FS.version); FS.host('fs_ping').then(function (r) { FS.log('Premiere', r.ok ? r.value : r.error); });

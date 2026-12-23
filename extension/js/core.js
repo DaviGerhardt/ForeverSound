@@ -28,7 +28,6 @@
     edits: path.join(dataDir, 'ajustes.json'),
     recent: path.join(dataDir, 'buscas.json'),
     log: path.join(dataDir, 'registro.txt'),
-    backup: path.join(dataDir, 'backup'),
     keep: path.join(dataDir, 'sons'),            // MP3 dos usados, baixados e favoritos: tocam sem internet
     temp: path.join(os.tmpdir(), 'ForeverSound'),
     cache: path.join(localData, 'cache'),

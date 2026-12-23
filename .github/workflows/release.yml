@@ -12,40 +12,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  teste:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/teste.yml
+
   release:
+    needs: teste
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Conferir o codigo do painel
-        run: |
-          for f in extension/js/*.js; do node --check "$f"; done
-          npx --yes acorn@8 --ecma3 --silent extension/jsx/host.jsx
-
-      - name: Montar o ForeverSound
-        id: build
-        run: ./release/build.sh
-
+      - uses: actions/download-artifact@v4
+        with:
+          name: instalador
+          path: out
       - name: Publicar a versao (Releases)
         env:
           GH_TOKEN: ${{ github.token }}
-          VER: ${{ steps.build.outputs.version }}
         run: |
-          tag="v$VER"
+          ver=$(python3 -c 'import json;print(json.load(open("latest.json"))["version"])')
+          tag="v$ver"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "A versao $tag ja existe. Para publicar, aumente a versao no manifest e no latest.json."
-            exit 0
+            exit 1
           fi
           notes=$(python3 -c 'import json;print(json.load(open("latest.json"))["notes"])')
           cat > notes.md <<NOTES
           $notes
 
           ### Como instalar
-          Baixe o **ForeverSound-v$VER.zip** aqui embaixo, em *Assets*, extraia e de dois cliques no **Instalar.bat**.
-          Depois abra o Premiere: **Janela > Extensoes > ForeverSound**.
+          1. Baixe o **ForeverSound-Setup-v$ver.exe** aqui embaixo, em *Assets*, e dê dois cliques.
+             Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** > **Executar assim mesmo**.
+          2. No Premiere: **Janela > Extensões > ForeverSound**. Se ele não aparecer, feche e abra o Premiere.
 
-          Ja tem o ForeverSound? Clique no botao azul no topo do painel para atualizar.
+          Já tem o ForeverSound? O painel avisa e atualiza com um clique, ou rode este instalador por cima.
 
           by revmpt
           NOTES
-          gh release create "$tag" "out/ForeverSound-v$VER.zip" --title "ForeverSound $VER" --notes-file notes.md
+          gh release create "$tag" "out/ForeverSound-Setup-v$ver.exe" --target "$GITHUB_SHA" --title "ForeverSound $ver" --notes-file notes.md
