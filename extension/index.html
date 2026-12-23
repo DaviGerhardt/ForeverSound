@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>ForeverSound</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<linearGradient id="gBez" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#474d5b"/><stop offset=".5" stop-color="#282c36"/><stop offset="1" stop-color="#15181e"/></linearGradient>
+<linearGradient id="gRim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".5" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#fff" stop-opacity=".12"/></linearGradient>
+<radialGradient id="gCap" cx=".5" cy=".02" r="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".48" stop-color="#fff" stop-opacity=".05"/><stop offset=".62" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".34"/></radialGradient>
+<linearGradient id="gEdge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".8"/><stop offset=".4" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".22"/></linearGradient>
+<linearGradient id="gDish" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".09"/><stop offset="1" stop-color="#fff" stop-opacity=".17"/></linearGradient>
+<radialGradient id="gSh" cx=".5" cy=".5" r=".5"><stop offset=".55" stop-color="#000" stop-opacity=".6"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+</defs>
+<symbol id="logo" viewBox="0 0 32 32"><ellipse cx="16" cy="21" rx="14" ry="8" fill="#2b2f3c"/><ellipse cx="16" cy="19" rx="14" ry="8" fill="#454b5e"/><path d="M5 17a11 9.500 0 0 1 22 0c0 3.400-4.900 5.600-11 5.600S5 20.400 5 17z" fill="#7d9bff"/><path d="M9 14c1.500-2.900 4-4.200 7-4.300" stroke="#dbe4ff" stroke-width="2" stroke-linecap="round" fill="none"/></symbol>
+</svg>
+<header>
+  <svg width="26" height="26"><use href="#logo"/></svg>
+  <div class="brand"><b>ForeverSound</b> <span>by revmpt</span></div>
+  <button id="upd" class="upd" hidden></button>
+  <button id="reload" class="ic" title="Atualizar lista" aria-label="Atualizar lista"></button>
+  <button id="cfg" class="ic" title="Configurações" aria-label="Configurações"></button>
+</header>
+<div class="top">
+  <label id="sbox"><span id="sicon"></span><input id="q" type="text" placeholder="Buscar no MyInstants" aria-label="Buscar sons no MyInstants" autocomplete="off" spellcheck="false"><button id="qx" class="ic" aria-label="Limpar busca" hidden></button></label>
+  <div id="sug" hidden></div>
+  <nav id="tabs" aria-label="Seções"></nav>
+</div>
+<div class="mid">
+  <main id="main"></main>
+  <section id="sheet" aria-label="Som aberto" hidden></section>
+  <div id="toast" role="status"><span></span></div>
+</div>
+<footer>
+  <button id="mute" class="ic" aria-label="Silenciar" title="Silenciar"></button>
+  <input id="vol" type="range" min="0" max="100" aria-label="Volume da prévia" title="Só o que você ouve aqui. Não muda o Premiere.">
+  <span id="voln"></span><i></i>
+  <button id="lev" title="Abaixa os sons muito altos, na prévia e no Premiere"></button>
+</footer>
+<div id="menu" hidden></div>
+<script src="js/core.js"></script>
+<script src="js/site.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/store.js"></script>
+<script src="js/media.js"></script>
+<script src="js/updater.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
