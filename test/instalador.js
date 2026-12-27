@@ -37,7 +37,7 @@ const files = fs.readdirSync(OUT).map((f) => /^ForeverSound-Setup-v([\d.]+)\.exe
   ok(/não confere/.test(await err(U.apply(Object.assign({}, n, { asset: Object.assign({}, n.asset, { sha256: 'a'.repeat(64) }) }), () => {}))) && U.onDisk() === OLD[1], 'arquivo adulterado: nao instala');
   ok(/inesperado/.test(await err(U.apply(Object.assign({}, n, { asset: Object.assign({}, n.asset, { url: 'http://exemplo.com/x.exe' }) }), () => {}))), 'endereco estranho: nao baixa');
   limit = true; n = await U.check(); ok(n && n.version === NEW[1], 'GitHub com limite: usa o latest.json');
-  const S = []; const res = await U.apply(n, (t) => S.push(t)); ok(U.onDisk() === NEW[1] && !res.restart, 'atualiza com o painel aberto, sem reabrir o Premiere', S[0] + ' > ' + S[S.length - 1]);
+  const S = []; await U.apply(n, (t) => S.push(t)); ok(U.onDisk() === NEW[1], 'atualiza com o painel aberto, sem reabrir o Premiere', S[0] + ' > ' + S[S.length - 1]);
   ok(reg(KEY, 'DisplayVersion') === NEW[1], 'Windows mostra a versao nova', reg(KEY, 'DisplayVersion'));
   ok(!fs.readdirSync(path.join(FS.paths.temp, 'atualizar')).length, 'instalador baixado sai da pasta temporaria');
   ok(intact(), 'favoritos, sons e cache intactos');

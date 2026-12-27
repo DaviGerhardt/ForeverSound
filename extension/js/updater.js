@@ -48,10 +48,6 @@
   // versao que esta no disco agora (muda quando o instalador roda com o painel aberto)
   const manifest = function () { try { return fs.readFileSync(path.join(FS.paths.extension, 'CSXS', 'manifest.xml'), 'utf8'); } catch (e) { return ''; } };
   function onDisk() { const m = /ExtensionBundleVersion="([^"]+)"/.exec(manifest()); return m ? m[1] : ''; }
-  const shape = function () { return manifest().replace(/Version="[^"]*"/g, ''); };
-  const shape0 = shape(); // o Premiere so le o manifest quando abre
-  function needsRestart() { return shape() !== shape0; }
-
   const dir = path.join(FS.paths.temp, 'atualizar');
   function clean() { try { fs.readdirSync(dir).forEach(function (f) { if (/^ForeverSound-Setup-v[\d.]+\.exe(\.part)?$/.test(f)) try { fs.unlinkSync(path.join(dir, f)); } catch (e) {} }); } catch (e) {} }
 
@@ -77,8 +73,7 @@
     });
     if (onDisk() !== info.version) throw new Error('a instalação não terminou');
     clean();
-    return { restart: needsRestart() };
   }
 
-  Object.assign(U, { check: check, apply: apply, cmp: cmp, onDisk: onDisk, needsRestart: needsRestart, clean: clean });
+  Object.assign(U, { check: check, apply: apply, cmp: cmp, onDisk: onDisk, clean: clean });
 })();

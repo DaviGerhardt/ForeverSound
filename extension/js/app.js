@@ -322,21 +322,17 @@
   async function update() {
     if (updating || !newer) return; updating = true; A.stop(); up.firstChild.classList.add('run'); const m = up.querySelector('.ups'), bar = up.querySelector('.upb i'); m.classList.remove('bad');
     try {
-      const r = await FS.updater.apply(newer, function (t, f) { m.textContent = t; bar.style.width = Math.round(f * 100) + '%'; });
-      FS.log('atualizado para ' + newer.version); reload(r.restart);
+      await FS.updater.apply(newer, function (t, f) { m.textContent = t; bar.style.width = Math.round(f * 100) + '%'; });
+      FS.log('atualizado para ' + newer.version); reload();
     } catch (e) { updating = false; FS.log('atualizar', e.message); ask('Não deu para atualizar: ' + why(e) + '.'); }
   }
-  // versao nova no disco: recarrega o painel (ou pede para reabrir o Premiere, se for preciso)
-  function reload(restart) {
-    updating = true; $('#upd').hidden = true;
-    if (!restart) { up.hidden = true; location.reload(); return; }
-    up.innerHTML = '<div role="dialog" aria-modal="true"><svg width="58" height="58"><use href="#logo"/></svg><h2>Atualização instalada</h2><p>Salve o projeto, feche e abra o Premiere para usar a versão nova.</p><div class="upa"><button class="b yes">Entendi</button></div></div>'; up.hidden = false; up.querySelector('button').addEventListener('click', function () { up.hidden = true; });
-  }
+  // versao nova no disco: recarregar o painel basta (ele le tudo de novo, inclusive o host.jsx). Nunca precisa fechar o Premiere.
+  function reload() { updating = true; up.hidden = $('#upd').hidden = true; location.reload(); }
   $('#upd').addEventListener('click', function () { ask(); });
   setTimeout(check, 3000); setInterval(check, 30 * 60 * 1000);
   window.addEventListener('focus', function () {
     // o instalador rodou por fora, com o painel aberto
-    const v = updating || dragging || inserting ? '' : FS.updater.onDisk(); if (v && v !== FS.version) { reload(FS.updater.needsRestart()); return; }
+    const v = updating || dragging || inserting ? '' : FS.updater.onDisk(); if (v && v !== FS.version) { reload(); return; }
     if (Date.now() - lastCheck > 5 * 60 * 1000) check();
   });
   FS.updater.clean();
