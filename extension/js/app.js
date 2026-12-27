@@ -157,7 +157,7 @@
       else toast(r.where ? 'Entrou na ' + r.where + ' com ' + E.dbt(d) : 'Guardado no painel Projeto, na pasta ForeverSound');
     });
   }
-  function used(s, file, db) { M.pin(s.id, true); FS.history.add(s, 'u', file, db); if (view.tab === 'hist' && !view.q) show(); }
+  function used(s, file, db) { M.pin(s.id, true); FS.history.add(s, 'u', file, db); FS.uses.add(s.id); if (view.tab === 'hist' && !view.q) show(); }
   // soltar um arquivo no painel nao pode trocar a tela por ele
   ['dragover', 'drop'].forEach(function (k) { document.addEventListener(k, function (ev) { ev.preventDefault(); if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'none'; }); });
 
@@ -176,8 +176,8 @@
   function fav(s) {
     const on = FS.favs.toggle(s);
     if (on) M.load(s).then(function () { if (FS.favs.has(s.id)) M.pin(s.id, true); }, function () {}); else if (!FS.history.has(s.id)) M.pin(s.id, false);
-    each(s.id, function (el) { star(el, s); }); E.flags(); toast(on ? 'Nos favoritos, no Histórico' : 'Saiu dos favoritos');
-    if (view.tab === 'hist' && view.hf === 'fav' && !view.q) show();
+    each(s.id, function (el) { star(el, s); }); E.flags(); toast(on ? 'Nos favoritos' : 'Saiu dos favoritos');
+    if (view.tab === 'fav' && !view.q) { if (!on) document.querySelectorAll('.tile').forEach(function (el) { if (el.dataset.id === s.id) el.remove(); }); if (on || !document.querySelector('.tile')) show(); }
   }
   function short(p) { const d = FS.paths.documents; return p.toLowerCase().indexOf(d.toLowerCase()) === 0 ? 'Documentos' + p.slice(d.length).replace(/\\/g, ' › ') : p; }
 
@@ -201,18 +201,18 @@
   // ---------- telas ----------
   const view = { tab: 'alta', cat: null, q: '', hf: 'all' };
   let turn = 0, pager = null;
-  const TABS = [['alta', 'Em alta'], ['rec', 'Recentes'], ['cat', 'Categorias'], ['hist', 'Histórico']];
+  const TABS = [['alta', 'Em alta'], ['rec', 'Recentes'], ['cat', 'Categorias'], ['fav', 'Favoritos'], ['hist', 'Histórico']];
   function go(p) { Object.assign(view, { cat: null, q: '' }, p); if (!view.q) $('#q').value = ''; $('#qx').hidden = !$('#q').value; if (view.tab === 'cfg') E.close(); show(); }
   function show(fresh) {
     turn++; pager = null; queue.length = 0; seen.disconnect(); main.scrollTop = 0; main.innerHTML = '';
-    $('#tabs').innerHTML = ''; TABS.forEach(function (t) { const on = view.tab === t[0] && !view.q, b = mk('button', on ? 'on' : '', t[1]); if (on) b.setAttribute('aria-current', 'page'); b.addEventListener('click', function () { go({ tab: t[0] }); }); $('#tabs').appendChild(b); });
+    $('#tabs').innerHTML = ''; TABS.forEach(function (t) { const on = view.tab === t[0] && !view.q, b = mk('button', on ? 'on' : '', t[1]); if (on) b.setAttribute('aria-current', 'page'); b.addEventListener('click', function () { go({ tab: t[0] }); }); $('#tabs').appendChild(b); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
     $('#cfg').classList.toggle('on', view.tab === 'cfg' && !view.q); $('#reload').style.visibility = view.q || view.tab === 'alta' || view.tab === 'rec' || view.cat ? '' : 'hidden';
     const box = mk('div', 'view'); main.appendChild(box);
     if (view.q) grid(box, { kind: 'search', text: view.q }, 'Busca', '“' + view.q + '”', fresh);
     else if (view.tab === 'alta') grid(box, { kind: 'top' }, 'Em alta no Brasil', 'na ordem do MyInstants', fresh);
     else if (view.tab === 'rec') grid(box, { kind: 'recent' }, 'Recentes', 'acabaram de chegar no site', fresh);
     else if (view.tab === 'cat' && view.cat) grid(box, { kind: 'cat', text: view.cat[1] }, view.cat[0], 'em alta no Brasil', fresh, true);
-    else if (view.tab === 'cat') cats(box); else if (view.tab === 'hist') hist(box); else cfg(box);
+    else if (view.tab === 'cat') cats(box); else if (view.tab === 'fav') favs(box); else if (view.tab === 'hist') hist(box); else cfg(box);
     sync();
   }
   function cats(box) {
@@ -253,23 +253,29 @@
     return (k <= 0 ? 'hoje' : k === 1 ? 'ontem' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })) + ', ' + h;
   }
   function unhist(h) { FS.history.remove(h); if (!FS.history.has(h.id) && !FS.favs.has(h.id)) M.pin(h.id, false); show(); }
+  // ---------- favoritos: os mais usados primeiro ----------
+  function favs(box) {
+    const L = FS.favs.sorted(); if (!L.length) { box.appendChild(mk('p', 'empty', 'Clique na estrela de um som para guardar ele aqui.')); return; }
+    box.appendChild(mk('div', 'h', '<h1>Favoritos</h1><span>os mais usados primeiro</span>')); const g = mk('div', 'grid'); box.appendChild(g);
+    L.forEach(function (f) { g.appendChild(tile({ id: f.id, n: f.n, c: f.c, u: f.u })); });
+  }
   function hist(box) {
-    const p = mk('div', 'pills'), F = view.hf, fv = F === 'fav';
-    [['all', 'Tudo'], ['u', 'Usados'], ['b', 'Baixados'], ['fav', 'Favoritos']].forEach(function (f) { const b = mk('button', F === f[0] ? 'on' : '', f[1]); b.setAttribute('aria-pressed', F === f[0]); b.addEventListener('click', function () { view.hf = f[0]; show(); }); p.appendChild(b); });
-    const L = fv ? FS.favs.all() : FS.history.all().filter(function (h) { return F === 'all' || h.t === F; });
+    const p = mk('div', 'pills'), F = view.hf;
+    [['all', 'Tudo'], ['u', 'Usados'], ['b', 'Baixados']].forEach(function (f) { const b = mk('button', F === f[0] ? 'on' : '', f[1]); b.setAttribute('aria-pressed', F === f[0]); b.addEventListener('click', function () { view.hf = f[0]; show(); }); p.appendChild(b); });
+    const L = FS.history.all().filter(function (h) { return F === 'all' || h.t === F; });
     p.appendChild(mk('i'));
-    if (!fv && L.length) {
+    if (L.length) {
       const c = mk('button', 'clr', 'Limpar'); let t = 0;
       c.addEventListener('click', function () { if (!c.classList.contains('warn')) { c.classList.add('warn'); c.textContent = 'Limpar a lista?'; t = setTimeout(function () { c.classList.remove('warn'); c.textContent = 'Limpar'; }, 3000); return; } clearTimeout(t); const gone = L.map(function (h) { return h.id; }); FS.history.clear(F === 'all' ? null : F); gone.forEach(function (id) { if (!FS.history.has(id) && !FS.favs.has(id)) M.pin(id, false); }); show(); }); p.appendChild(c);
     }
     box.appendChild(p);
     L.forEach(function (h) {
-      const s = { id: h.id, n: h.n, c: h.c, u: h.u }, el = mk('div', 'row', button(s, 46) + '<button class="open" title="Abrir o som"><span class="n">' + esc(s.n) + '</span><span class="m"></span></button><button class="star">' + icon('star', 16) + '</button>' + (fv ? '' : '<button class="ic rm" title="Tirar do histórico (o arquivo continua no PC)" aria-label="Tirar do histórico">' + icon('x', 14) + '</button>'));
-      if (!fv) { el._h = h; el._when = function () { return (h.t === 'u' ? 'Usado ' : 'Baixado ') + when(h.at); }; el.querySelector('.rm').addEventListener('click', function () { unhist(h); }); }
-      wire(el, s); const m = M.info[s.id]; el.querySelector('.m').textContent = el._when ? el._when() : m ? E.sec(m.dur) : ''; if (fv) seen.observe(el); box.appendChild(el);
+      const s = { id: h.id, n: h.n, c: h.c, u: h.u }, el = mk('div', 'row', button(s, 46) + '<button class="open" title="Abrir o som"><span class="n">' + esc(s.n) + '</span><span class="m"></span></button><button class="star">' + icon('star', 16) + '</button>' + '<button class="ic rm" title="Tirar do histórico (o arquivo continua no PC)" aria-label="Tirar do histórico">' + icon('x', 14) + '</button>');
+      el._h = h; el._when = function () { return (h.t === 'u' ? 'Usado ' : 'Baixado ') + when(h.at); }; el.querySelector('.rm').addEventListener('click', function () { unhist(h); });
+      wire(el, s); el.querySelector('.m').textContent = el._when(); box.appendChild(el);
     });
-    if (!L.length) box.appendChild(mk('p', 'empty', fv ? 'Clique na estrela de um som para guardar ele aqui.' : 'Os sons que você usar ou baixar aparecem aqui.'));
-    else if (!fv) box.appendChild(mk('p', 'note', 'Tirar do histórico não mexe no arquivo do PC nem no projeto.'));
+    if (!L.length) box.appendChild(mk('p', 'empty', 'Os sons que você usar ou baixar aparecem aqui.'));
+    else box.appendChild(mk('p', 'note', 'Tirar do histórico não mexe no arquivo do PC nem no projeto.'));
   }
 
   // ---------- configuracoes ----------

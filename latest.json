@@ -1,4 +1,4 @@
 {
-  "version": "0.1.1",
-  "notes": "Instalador novo e atualização automática: quando sair versão nova, o painel avisa e atualiza com um clique."
+  "version": "0.1.2",
+  "notes": "Aba de Favoritos, com os sons que você mais usa primeiro."
 }

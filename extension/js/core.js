@@ -25,6 +25,7 @@
     used: path.join(dataDir, 'usados.json'),
     history: path.join(dataDir, 'historico.json'),
     favs: path.join(dataDir, 'favoritos.json'),
+    uses: path.join(dataDir, 'usos.json'),
     edits: path.join(dataDir, 'ajustes.json'),
     recent: path.join(dataDir, 'buscas.json'),
     log: path.join(dataDir, 'registro.txt'),

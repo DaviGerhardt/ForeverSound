@@ -51,6 +51,16 @@
     toggle: function (s) { const on = !FS.favs.has(s.id); favs = on ? [lite(s)].concat(favs) : favs.filter(function (f) { return f.id !== s.id; }); save(FS.paths.favs, favs); return on; },
   };
 
+  // ---------- quantas vezes cada som foi para o Premiere (ordem dos favoritos) ----------
+  let uses = FS.readJSON(FS.paths.uses, null);
+  if (!uses || typeof uses !== 'object' || Array.isArray(uses)) { uses = {}; hist.forEach(function (h) { if (h.t === 'u') uses[h.id] = 1; }); }
+  FS.uses = {
+    get: function (id) { return +uses[id] || 0; },
+    add: function (id) { uses[id] = FS.uses.get(id) + 1; save(FS.paths.uses, uses); },
+  };
+  // os mais usados primeiro; empate: o favoritado por ultimo vem antes
+  FS.favs.sorted = function () { return favs.map(function (f, i) { return { f: f, i: i, n: FS.uses.get(f.id) }; }).sort(function (a, b) { return b.n - a.n || a.i - b.i; }).map(function (x) { return x.f; }); };
+
   // ---------- buscas recentes ----------
   let rec = arr(FS.readJSON(FS.paths.recent, [])).filter(function (x) { return typeof x === 'string'; });
   FS.recent = {
