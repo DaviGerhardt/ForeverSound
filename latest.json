@@ -1,4 +1,4 @@
 {
-  "version": "0.1.2",
-  "notes": "Aba de Favoritos, com os sons que você mais usa primeiro."
+  "version": "0.1.3",
+  "notes": "Um Ctrl+Z tira o som da timeline e um Ctrl+Shift+Z traz de volta. Aba de Favoritos com os mais usados primeiro."
 }

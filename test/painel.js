@@ -6,10 +6,10 @@ let bad = 0; const ok = (c, t, x) => { if (!c) bad++; console.log((c ? '  ok  ' 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- Premiere de mentira: roda o host.jsx de verdade ----------
-const T = { CLIP: 1, BIN: 2 }; let nid = 1;
+const T = { CLIP: 1, BIN: 2 }; let nid = 1, passos = 0; // passos = o que o plugin mexe no projeto e vira Ctrl+Z
 const coll = (a) => new Proxy({}, { get: (_, k) => k === 'numItems' || k === 'numTracks' || k === 'numSequences' || k === 'numProjects' ? a.length : a[k] });
 class Item { constructor(type, name, file) { this.type = type; this.name = name; this.file = file; this.kids = []; this.nodeId = 'i' + nid++; } get children() { return coll(this.kids); }
-  getMediaPath() { return this.file; } createBin(n) { const b = new Item(T.BIN, n); b.up = this; this.kids.push(b); return b; } moveBin(b) { this.up.kids = this.up.kids.filter((x) => x !== this); this.up = b; b.kids.push(this); } deleteBin() { this.up.kids = this.up.kids.filter((x) => x !== this); } refreshMedia() { this.fresh = true; } }
+  getMediaPath() { return this.file; } createBin(n) { passos++; const b = new Item(T.BIN, n); b.up = this; this.kids.push(b); return b; } moveBin(b) { passos++; this.up.kids = this.up.kids.filter((x) => x !== this); this.up = b; b.kids.push(this); } deleteBin() { passos++; this.up.kids = this.up.kids.filter((x) => x !== this); } refreshMedia() { this.fresh = true; } }
 const sc = (s) => ({ seconds: s });
 function wavLen(f) { return (fs.statSync(f).size - 44) / 48000 / 2 / fs.readFileSync(f).readUInt16LE(22); }
 class Clip { constructor(it, s, e) { this.projectItem = it; this.nodeId = 'c' + nid++; this.start = sc(s); this.end = sc(e); this.lvl = { displayName: 'Level', v: Math.pow(10, -15 / 20), setValue(v) { this.v = v; } }; this.components = coll([{ displayName: 'Volume', matchName: 'x', properties: coll([{ displayName: 'Bypass' }, this.lvl]) }]); } get db() { return 20 * Math.log10(this.lvl.v) + 15; } }
@@ -107,24 +107,31 @@ const clips = () => AU.reduce((a, t, i) => a.concat(t.a.map((c) => ({ c, t: i })
   // arrastar: arquivo certo, volume certo, historico
   await page.evaluate(() => { window.__dt = {}; });
   const dragIt = async (sel) => page.evaluate((q) => { const e = typeof q === 'string' ? document.querySelector(q) : document.querySelectorAll('.tile')[q], d = { setData: (k, v) => { window.__dt[k] = v; }, setDragImage() {} }, ev = new Event('dragstart', { bubbles: true, cancelable: true }); ev.dataTransfer = d; window.__dt = {}; e.dispatchEvent(ev); window.__de = e; return ev.defaultPrevented ? null : window.__dt['com.adobe.cep.dnd.file.0']; }, sel);
-  const drop = async (f, tr, t) => { if (tr != null) { const it = new Item(T.CLIP, path.basename(f), f); it.up = root; root.kids.push(it); if (tr >= 0) AU[tr].overwriteClip(it, t); } await page.evaluate(() => window.__de.dispatchEvent(new Event('dragend', { bubbles: true }))); };
+  const drop = async (f, tr, t) => { passos = 0; if (tr != null) { const it = new Item(T.CLIP, path.basename(f), f); it.up = root; root.kids.push(it); if (tr >= 0) AU[tr].overwriteClip(it, t); } await page.evaluate(() => window.__de.dispatchEvent(new Event('dragend', { bubbles: true }))); };
   const f1 = await dragIt('#sheet .drag'); ok(f1 && fs.existsSync(f1), 'arrastar entrega o arquivo', path.basename(f1 || '')); ok(Math.abs(wavLen(f1) - (R.b - R.a)) < 0.001, 'arquivo com a duracao exata do trecho', wavLen(f1).toFixed(3));
   const raw = fs.readFileSync(f1), smp = new Int16Array(raw.buffer.slice(raw.byteOffset + 44, raw.byteOffset + raw.length)); ok(smp[0] === 0 && Math.abs(smp[smp.length - 1]) < 40, 'fades dentro do arquivo');
   ok(f1.startsWith(HOME + '/Documentos/ForeverSound/'), 'vai para Documentos do Windows');
   await sleep(100); await drop(f1, 1, 3); await page.waitForFunction(() => /Entrou na A2/.test(document.querySelector('#toast').textContent), null, { timeout: 8000 }); ok(Math.abs(clips()[0].c.db + 20) < 0.02, 'clipe entrou com o volume certo', clips()[0].c.db.toFixed(2) + ' dB');
-  ok(root.kids.length === 1 && root.kids[0].name === 'ForeverSound' && root.kids[0].kids.length === 1, 'item na pasta ForeverSound do projeto');
+  ok(passos === 0, 'depois de soltar, nada por cima no historico: um Ctrl+Z tira o som', passos);
+  const pasta = () => root.kids.find((k) => k.name === 'ForeverSound');
   // zerar e usar de novo: outro arquivo
   await page.locator('#ezero').click(); R = await page.evaluate(() => FS.editor.rangeOf(FS.editor.current())); ok(R.m === 'auto' && !R.fi && !R.fo, 'Zerar ajustes');
   const f2 = await dragIt('#sheet .drag'); ok(f2 && f2 !== f1 && fs.existsSync(f1), 'ajuste diferente = outro arquivo; o primeiro nao muda'); await sleep(80); await drop(f2, 2, 3); await page.waitForFunction(() => /Entrou na A3/.test(document.querySelector('#toast').textContent), null, { timeout: 8000 });
-  ok(Math.abs(clips()[0].c.db + 20) < 0.02, 'volume do clipe antigo nao mudou');
+  ok(Math.abs(clips()[0].c.db + 20) < 0.02, 'volume do clipe antigo nao mudou'); ok(pasta() && pasta().kids.length === 1 && pasta().kids[0].file === f1 && passos === 0, 'o som anterior foi para a pasta ForeverSound ANTES do novo entrar');
   const other = await page.evaluate(() => { const c = FS.editor.current().id, o = Object.keys(FS.media.info).find((k) => k !== c); return JSON.stringify(FS.edits.get(o)); }); ok(other === '{}', 'ajuste de um som nao passa para outro');
   // Ctrl+Z
-  AU[2].a = []; await sleep(1800); await page.evaluate(() => FS.media.sweep()); await sleep(100); ok(!fs.existsSync(f2) && fs.existsSync(path.join(HOME, 'local/ForeverSound/cache', path.basename(f2))), 'Ctrl+Z: arquivo volta para o cache'); ok(root.kids[0].kids.length === 1 && root.kids.length === 1, 'Ctrl+Z: saiu do projeto'); ok(fs.existsSync(f1), 'o outro som continua');
-  { const it = new Item(T.CLIP, 'x', f2); it.up = root.kids[0]; root.kids[0].kids.push(it); AU[2].overwriteClip(root.kids[0].kids[0], 3); AU[2].a[0].projectItem = it; await page.evaluate(() => FS.media.sweep()); ok(fs.existsSync(f2) && it.fresh !== undefined || fs.existsSync(f2), 'refazer: o arquivo volta para o lugar'); }
+  const conf = async () => { await sleep(1700); await page.evaluate(() => FS.media.sweep()); await sleep(100); }, item2 = root.kids.find((k) => k.file === f2), cache2 = path.join(HOME, 'local/ForeverSound/cache', path.basename(f2)), clip2 = AU[2].a[0];
+  AU[2].a = []; await conf(); ok(passos === 0 && fs.existsSync(f2), 'Ctrl+Z: o plugin so olha (o Ctrl+Shift+Z continua valendo)', passos);
+  root.kids = root.kids.filter((k) => k !== item2); await conf(); ok(passos === 0 && fs.existsSync(f2), 'Ctrl+Z de novo, item fora do projeto: o arquivo espera um minuto');
+  root.kids.push(item2); AU[2].a = [clip2]; await conf(); ok(passos === 0 && fs.existsSync(f2), 'Ctrl+Shift+Z: o som volta inteiro, sem ficar offline');
+  root.kids = root.kids.filter((k) => k !== item2); AU[2].a = []; await conf(); await page.evaluate(() => { const n = Date.now; Date.now = () => n() + 61000; return FS.media.sweep().then(() => { Date.now = n; }); }); ok(!fs.existsSync(f2) && fs.existsSync(cache2), 'passou um minuto: arquivo volta para o cache'); ok(fs.existsSync(f1), 'o outro som continua');
+  root.kids.push(item2); AU[2].a = [clip2]; await conf(); ok(fs.existsSync(f2) && item2.fresh, 'refazer bem depois: o arquivo volta para o lugar');
+  AU[1].a = []; AU[2].a = []; await conf(); ok(passos === 0 && fs.existsSync(f1), 'saiu da timeline: fica no projeto por enquanto'); const item1 = pasta().kids[0];
   // solto no painel Projeto: fica
   await page.locator('#eclose').click(); await page.locator('.tile').nth(3).hover(); await sleep(400); const f3 = await dragIt(3); await sleep(80); await drop(f3, -1); await page.waitForFunction(() => /painel Projeto/.test(document.querySelector('#toast').textContent), null, { timeout: 15000 }); await sleep(1700); await page.evaluate(() => FS.media.sweep()); ok(fs.existsSync(f3), 'solto no painel Projeto: fica guardado');
+  ok(!(pasta() && pasta().kids.includes(item1)) && !fs.existsSync(f1), 'o som que saiu da timeline sai do projeto quando outro entra');
   // cancelou
-  await page.locator('.tile').nth(4).hover(); await sleep(400); const f4 = await dragIt(4); await sleep(80); await drop(f4, null); await sleep(9500); for (let i = 0; i < 20 && fs.existsSync(f4); i++) { await page.evaluate(() => FS.media.sweep()); await sleep(250); } ok(!fs.existsSync(f4), 'soltou fora do Premiere: arquivo volta para o cache');
+  await page.locator('.tile').nth(4).hover(); await sleep(400); const f4 = await dragIt(4); await sleep(80); await drop(f4, null); await sleep(9500); for (let i = 0; i < 20 && fs.existsSync(f4); i++) { await page.evaluate(() => FS.media.sweep()); await sleep(250); } ok(fs.existsSync(f3), 'solto no painel Projeto: continua la depois de outro som'); ok(!fs.existsSync(f4), 'soltou fora do Premiere: arquivo volta para o cache');
   // inserir na agulha
   V[0].overwriteClip(new Item(T.CLIP, 'video', 'C:/v.mp4'), 0); AU[0].overwriteClip(V[0].a[0].projectItem, 0); AU[1].lock = true; await page.locator('.tile').nth(5).click({ button: 'right' }); await shot('6-menu'); const n0 = clips().length; await page.getByText('Inserir na agulha').click(); await page.waitForFunction(() => /Entrou na A/.test(document.querySelector('#toast').textContent), null, { timeout: 8000 }); const nw = clips().find((x) => x.c.start.seconds === 5); ok(clips().length === n0 + 1 && nw && nw.t >= 2, 'inserir na agulha: pula faixa ocupada e com cadeado', nw && 'A' + (nw.t + 1)); AU[1].lock = false;
   // baixar + Ctrl+Z nao tira

@@ -145,7 +145,7 @@
       A.pause(); db = E.gainOf(s); const dt = ev.dataTransfer;
       dt.effectAllowed = 'copy'; dt.setData('com.adobe.cep.dnd.file.0', file); dt.setData('text/uri-list', 'file:///' + encodeURI(file.replace(/\\/g, '/')).replace(/#/g, '%23')); dt.setData('text/plain', file);
       const b = el.querySelector('.btn3 svg'); if (b) dt.setDragImage(b, 40, 40);
-      M.pin(s.id, true); snap = M.snapshot(file); M.track(file, 10 * 60 * 1000);
+      M.pin(s.id, true); snap = M.snapshot(file); M.tidy(file); M.track(file, 10 * 60 * 1000);
       dragging = true; toast('Solte na timeline do Premiere');
     });
     el.addEventListener('dragend', async function () {
@@ -154,7 +154,7 @@
       if (!r) { if (!FS.history.has(s.id) && !FS.favs.has(s.id)) M.pin(s.id, false); $('#toast').classList.remove('on'); return; }
       used(s, f, d);
       if (r.where && !r.vol) toast('Entrou na ' + r.where + ', mas não consegui ajustar o volume. Coloque ' + E.dbt(d) + ' no clipe.', true);
-      else toast(r.where ? 'Entrou na ' + r.where + ' com ' + E.dbt(d) : 'Guardado no painel Projeto, na pasta ForeverSound');
+      else toast(r.where ? 'Entrou na ' + r.where + ' com ' + E.dbt(d) : 'Guardado no painel Projeto');
     });
   }
   function used(s, file, db) { M.pin(s.id, true); FS.history.add(s, 'u', file, db); FS.uses.add(s.id); if (view.tab === 'hist' && !view.q) show(); }

@@ -106,7 +106,7 @@ function fs_walk(bin, want, out, inFS, inner) {
                 fs_walk(c, want, out, inFS || (!inner && c.name === FS_BIN_NAME), true);
             } else {
                 var mp = fs_norm(c.getMediaPath());
-                if (want[mp]) out.push({ item: c, path: mp, inFS: inFS });
+                if (want[mp]) out.push({ item: c, path: mp, inFS: inFS, up: bin });
             }
         } catch (e) {}
     }
@@ -225,8 +225,9 @@ function fs_clipsOf(path) {
     } catch (e) { return fs_msg(e); }
 }
 
-// Depois de soltar: volume so no clipe novo; item novo vai para a pasta ForeverSound.
-// Resposta: "OK|<faixa ou vazio>|<itens novos ou ja existentes>|<1 se o volume entrou>"
+// Depois de soltar: volume so no clipe novo. NADA de pasta aqui: criar pasta ou mover item vira passo no
+// historico do Premiere, por cima do som, e o Ctrl+Z precisaria de varios toques. Isso fica para o fs_tidy.
+// Resposta: "OK|<faixa ou vazio>|<itens novos>|<1 se o volume entrou>|<pasta onde o item caiu>"
 function fs_fixNew(path, before, db) {
     try {
         var halves = String(before).split(";"), old = {}, i, a = (halves[0] || "").split(","), b = (halves[1] || "").split(",");
@@ -240,14 +241,13 @@ function fs_fixNew(path, before, db) {
                 if (!where) where = "A" + (fresh[i].t + 1);
             }
         }
-        var L = fs_itemsOf(path), bin = null;
+        var L = fs_itemsOf(path), up = "";
         for (i = 0; i < L.length; i++) {
             if (old["i" + String(L[i].item.nodeId)]) continue; // ja estava no projeto: nao sai do lugar
             isNew++;
-            if (L[i].inFS) continue;
-            try { if (!bin) bin = fs_binOf(app.project, true); if (bin) L[i].item.moveBin(bin); } catch (e2) {}
+            if (!L[i].inFS && !up) try { up = String(L[i].up.nodeId); } catch (e2) {}
         }
-        return "OK|" + where + "|" + isNew + "|" + vol;
+        return "OK|" + where + "|" + isNew + "|" + vol + "|" + up;
     } catch (e) { return fs_msg(e); }
 }
 
@@ -322,6 +322,26 @@ function fs_remove(projPath, filesStr) {
         fs_walk(proj.rootItem, fs_set(files), left, false);
         for (i = 0; i < left.length; i++) still[left[i].path] = true;
         for (i = 0; i < files.length; i++) { var f = fs_norm(files[i]); out += used[f] || still[f] || fs_inOtherProject(proj, f) ? "K" : "N"; }
+        return "OK|" + out;
+    } catch (e) { return fs_msg(e); }
+}
+
+// Arrumacao do projeto, so ANTES de um som novo entrar: assim o ultimo passo do historico e sempre o som.
+// go = arquivos que sairam da timeline (saem do projeto); loose = "arquivo<TAB>pasta onde caiu", vao para a pasta ForeverSound.
+// Se a pessoa ja mudou o item de lugar, ele fica onde ela pos. Resposta: uma letra por arquivo de go (N saiu | K ficou)
+function fs_tidy(projPath, go, loose) {
+    try {
+        if (!app.project || fs_norm(app.project.path) !== fs_norm(projPath)) return fs_err("outro projeto");
+        var out = "", i, j, r, L = loose ? String(loose).split("\n") : [], bin = null, rootId = String(app.project.rootItem.nodeId);
+        if (go) { r = fs_remove(projPath, go); if (r.indexOf("OK|") !== 0) return r; out = r.substring(3); }
+        for (i = 0; i < L.length; i++) {
+            var p = L[i].split("\t"), its = fs_itemsOf(p[0]);
+            for (j = 0; j < its.length; j++) {
+                var up = String(its[j].up.nodeId);
+                if (its[j].inFS || (up !== rootId && up !== p[1])) continue;
+                try { if (!bin) bin = fs_binOf(app.project, true); if (bin) its[j].item.moveBin(bin); } catch (e1) {}
+            }
+        }
         return "OK|" + out;
     } catch (e) { return fs_msg(e); }
 }

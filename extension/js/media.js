@@ -130,8 +130,10 @@
   // ---------- Ctrl+Z ----------
   // Cada arquivo levado para o Premiere fica anotado por 24 h. Se ele ESTEVE na timeline e saiu
   // (Ctrl+Z ou Delete), sai do projeto e volta para o cache. Se foi solto direto no painel Projeto, fica.
+  // Mexer no projeto cria passos no historico do Premiere e mata o Ctrl+Shift+Z. Por isso a conferencia so OLHA;
+  // quem arruma e o tidy, um instante antes de outro som entrar.
   // Baixados nunca saem da pasta. Projeto fechado: ninguem mexe.
-  const WATCH = 24 * 3600 * 1000;
+  const WATCH = 24 * 3600 * 1000, REDO = 60 * 1000;
   let used = FS.readJSON(FS.paths.used, []); if (!Array.isArray(used)) used = [];
   function saveUsed() { try { FS.writeJSON(FS.paths.used, used); } catch (e) {} }
   // Em quais projetos cada arquivo esta. Enquanto um projeto (mesmo fechado) usar o som, o arquivo fica.
@@ -150,9 +152,9 @@
     let e = used.find(function (x) { return x.file === file; });
     // o mesmo som usado de novo: continua valendo o que ja se sabia dele
     if (!e) { e = { file: file, seen: false, project: null }; used.push(e); }
-    e.t = Date.now(); e.after = Date.now() + hold; e.back = null; saveUsed();
+    e.t = Date.now(); e.after = Date.now() + hold; e.back = null; e.miss = 0; saveUsed();
     return FS.host('fs_projectPath').then(function (r) {
-      if (!r.ok || !r.value) return;
+      if (!r.ok || !r.value) return; cur = r.value;
       if (e.project && e.project !== r.value) e.seen = false;
       e.project = r.value; saveUsed();
     });
@@ -170,7 +172,7 @@
       for (const proj of Object.keys(by)) {
         const g = by[proj], r = await FS.host('fs_state', [proj, g.map(function (x) { return x.file; }).join('\n')]);
         if (!r.ok) { FS.log('conferencia falhou:', r.error); continue; }
-        const go = [], out = [];
+        const out = [];
         g.forEach(function (x, i) {
           const m = r.value.charAt(i);
           if (m === 'U' || m === 'P') home(x.file, proj, true);
@@ -179,25 +181,37 @@
             return;
           }
           if (m === 'U') x.seen = true;
-          else if (m === 'P' && x.seen) go.push(x);
-          else if (m === 'A') out.push(x);
+          if (m !== 'A') { x.had = true; x.miss = 0; return; }
+          // sumiu do projeto: espera um minuto, para o Ctrl+Shift+Z achar o arquivo no lugar
+          if (!x.miss) x.miss = now;
+          if (!x.had || now - x.miss >= REDO) out.push(x);
         });
-        if (go.length) {
-          const q = await FS.host('fs_remove', [proj, go.map(function (x) { return x.file; }).join('\n')]);
-          if (q.ok) go.forEach(function (x, i) { if (q.value.charAt(i) === 'N') out.push(x); }); else FS.log('tirar do projeto falhou:', q.error);
-        }
-        out.forEach(function (x) {
-          if (now < x.after) return;
-          x.seen = false; home(x.file, x.project, false);
-          if (isDownloaded(x.file) || elsewhere(x.file, x.project)) { x.t = 0; return; }
-          const dst = path.join(FS.paths.cache, path.basename(x.file));
-          try { move(x.file, dst); const t = new Date(); fs.utimesSync(dst, t, t); x.back = dst; x.t = Date.now(); FS.log('voltou ao cache:', path.basename(dst)); }
-          catch (e) { FS.log('ainda em uso:', path.basename(x.file), e.code || e.message); } // tenta de novo depois
-        });
-        if (out.length) prune();
+        toCache(out);
       }
       saveUsed();
     } finally { sweeping = false; }
+  }
+  function toCache(L) {
+    L.forEach(function (x) {
+      if (Date.now() < x.after) return;
+      x.seen = x.had = false; x.miss = 0; home(x.file, x.project, false);
+      if (isDownloaded(x.file) || elsewhere(x.file, x.project)) { x.t = 0; return; }
+      const dst = path.join(FS.paths.cache, path.basename(x.file));
+      try { move(x.file, dst); const t = new Date(); fs.utimesSync(dst, t, t); x.back = dst; x.t = Date.now(); FS.log('voltou ao cache:', path.basename(dst)); }
+      catch (e) { FS.log('ainda em uso:', path.basename(x.file), e.code || e.message); } // tenta de novo depois
+    });
+    if (L.length) prune();
+  }
+  // Chamado logo antes de um som entrar (o projeto aberto e o de "e.project"). O som que esta entrando fica de fora.
+  // Um pedido so ao Premiere, para terminar antes de voce soltar o som.
+  let cur = ''; FS.host('fs_projectPath').then(function (r) { if (r.ok && !cur) cur = r.value; });
+  async function tidy(file) {
+    const now = Date.now(), pr = cur, mine = used.filter(function (x) { return pr && x.project === pr && x.file !== file && !x.back; });
+    const go = mine.filter(function (x) { return x.seen && !x.miss && now > x.after; }), loose = mine.filter(function (x) { return x.up; });
+    if (!go.length && !loose.length) return;
+    const r = await FS.host('fs_tidy', [pr, go.map(function (x) { return x.file; }).join('\n'), loose.map(function (x) { return x.file + '\t' + x.up; }).join('\n')]);
+    if (!r.ok) { FS.log('arrumar o projeto:', r.error); return; }
+    loose.forEach(function (x) { x.up = ''; }); toCache(go.filter(function (x, i) { return r.value.charAt(i) === 'N'; })); saveUsed();
   }
   let soon = 0;
   function sweepSoon(ms) { clearTimeout(soon); soon = setTimeout(sweep, ms || 900); }
@@ -207,7 +221,7 @@
   // Foto do que ja existe, para mexer so no clipe novo
   function snapshot(file) { return FS.host('fs_clipsOf', [file]).then(function (r) { return r.ok ? r.value : null; }); }
 
-  // Depois de soltar: acha o clipe novo, poe o volume nele e guarda o item na pasta ForeverSound do projeto.
+  // Depois de soltar: acha o clipe novo, poe o volume nele e anota onde o item caiu no projeto (o tidy arruma depois).
   // Resolve com { where: 'A2' } (timeline), { where: '' } (painel Projeto) ou null (soltou fora do Premiere)
   async function dropped(file, snapP, db) {
     const snap = await Promise.race([snapP, FS.sleep(6000).then(function () { return null; })]);
@@ -217,17 +231,18 @@
       await FS.sleep(wait);
       const r = await FS.host('fs_fixNew', [file, snap, db.toFixed(2)]);
       if (!r.ok) { FS.log('soltar:', r.error); continue; }
-      const p = r.value.split('|'); // faixa | itens no projeto
-      if (Number(p[1]) > 0) bin = true;
+      const p = r.value.split('|'); // faixa | itens novos | volume | pasta onde caiu
+      if (Number(p[1]) > 0) { bin = true; const e = used.find(function (x) { return x.file === file; }); if (e && p[3]) e.up = p[3]; }
       if (p[0]) { release(file, true); return { where: p[0], vol: p[2] === '1' }; }
     }
+    if (bin) { const e = used.find(function (x) { return x.file === file; }); if (e) e.seen = false; } // solto no painel Projeto: fica
     release(file); sweepSoon(1700);
     return bin ? { where: '' } : null;
   }
   async function insert(s, r, db) {
     await load(s);
     const file = build(s, r); if (!file) throw new Error('não consegui montar o som');
-    await track(file, 15000);
+    await track(file, 15000); await tidy(file);
     const x = await FS.host('fs_insert', [file, db.toFixed(2), (r.b - r.a).toFixed(4)]);
     release(file, x.ok); if (!x.ok) { sweepSoon(1700); throw new Error(x.error); }
     return { file: file, where: x.value };
@@ -238,5 +253,5 @@
   setTimeout(sweep, 4000);
   setInterval(function () { if (used.length) sweep(); }, 20000);
 
-  FS.media = { CACHE_MAX, info, load, ready, build, finalFile, fileName, pin, track, snapshot, dropped, insert, sweep, cacheSize, has, release };
+  FS.media = { CACHE_MAX, info, load, ready, build, finalFile, fileName, pin, track, snapshot, dropped, insert, sweep, tidy, cacheSize, has, release };
 })();
