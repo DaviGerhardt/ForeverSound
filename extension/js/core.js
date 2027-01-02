@@ -246,13 +246,13 @@
     const ED = [];
     [32, 73, 79, 27, 37, 39].forEach(function (c) { ED.push({ keyCode: c }); });
     [37, 39].forEach(function (c) { ED.push({ keyCode: c, shiftKey: true }); });
-    const EDITOR = JSON.stringify(ED);
-    let cur = '[]', editing = false;
+    const UNDO = [{ keyCode: 90, ctrlKey: true }, { keyCode: 90, ctrlKey: true, shiftKey: true }];
+    let cur = '[]', editing = false, undo = false;
     function isField(el) {
       return !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(button|checkbox|radio|range|submit)$/i.test(el.type)));
     }
     function sync() {
-      const want = isField(document.activeElement) ? TYPING : (editing ? EDITOR : '[]');
+      const want = isField(document.activeElement) ? TYPING : JSON.stringify((editing ? ED : []).concat(undo ? UNDO : []));
       if (want === cur) return;
       cur = want;
       try { window.__adobe_cep__.registerKeyEventsInterest(want); } catch (e) {}
@@ -260,6 +260,9 @@
     FS.isField = isField;
     // som aberto no painel: Espaco, I, O, setas e Esc valem para ele (so com o painel em foco)
     FS.editorKeys = function (v) { editing = v; sync(); };
+    // um som acabou de entrar: Ctrl+Z e Ctrl+Shift+Z vem para o painel
+    FS.undoKeys = function (v) { undo = v; sync(); };
+    FS.undoKeys.on = function () { return undo; };
     document.addEventListener('focusin', sync);
     document.addEventListener('focusout', function () { setTimeout(sync, 0); });
   })();

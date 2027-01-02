@@ -290,6 +290,36 @@ function fs_insert(path, db, len) {
     } catch (e) { return fs_msg(e); }
 }
 
+// ---------- Ctrl+Z com o foco no painel ----------
+// Depois de arrastar, o foco continua no painel e o Ctrl+Z nao chega na timeline. O painel recebe a tecla e pede aqui.
+// undo/redo/undoStackIndex nao sao documentados pela Adobe: tudo protegido, e sem o indice desfaz so um passo.
+function fs_undoIdx() { try { app.enableQE(); var n = Number(qe.project.undoStackIndex()); return isNaN(n) ? -1 : n; } catch (e) { return -1; } }
+function fs_undoAt() { return "OK|" + fs_undoIdx(); }
+function fs_countClips(path) { var n = 0; fs_eachClip(path, function () { n++; }); return n; }
+// path e at: o ultimo som que entrou e o indice logo depois. Se nada mudou desde entao, desfaz ate o som sair (no maximo 5 passos).
+// Resposta: "OK|<passos desfeitos>|<indice agora>"
+function fs_undo(path, at) {
+    try {
+        app.enableQE();
+        var cur = fs_undoIdx(), ix = cur >= 0, many = ix && path && cur === Number(at), n0 = many ? fs_countClips(path) : 0, k = 0, nx;
+        do {
+            qe.project.undo(); nx = fs_undoIdx();
+            if (ix && nx >= cur) break; // nao andou: acabou o historico
+            k++; cur = nx;
+        } while (many && n0 > 0 && k < 5 && fs_countClips(path) >= n0);
+        return "OK|" + k + "|" + cur;
+    } catch (e) { return fs_msg(e); }
+}
+// times so vale se nada mudou desde o desfazer (indice igual a at)
+function fs_redo(times, at) {
+    try {
+        app.enableQE();
+        var cur = fs_undoIdx(), ix = cur >= 0, n = ix && cur === Number(at) ? Math.min(5, Number(times) || 1) : 1, k = 0, nx;
+        while (k < n) { qe.project.redo(); nx = fs_undoIdx(); if (ix && nx <= cur) break; k++; cur = nx; }
+        return "OK|" + k + "|" + cur;
+    } catch (e) { return fs_msg(e); }
+}
+
 // ---------- Ctrl+Z: o que ainda esta em uso ----------
 // Uma letra por arquivo: U na timeline | P no projeto, fora da timeline | K em outro projeto aberto
 //                        A em lugar nenhum | ? projeto fechado

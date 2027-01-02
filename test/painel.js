@@ -16,9 +16,13 @@ class Clip { constructor(it, s, e) { this.projectItem = it; this.nodeId = 'c' + 
 class Track { constructor() { this.a = []; this.lock = false; } get clips() { return coll(this.a); } isLocked() { return this.lock; } overwriteClip(it, t) { this.a.push(new Clip(it, t, t + (it.file.endsWith('.wav') ? wavLen(it.file) : 10))); } }
 const V = [new Track()], AU = [new Track(), new Track(), new Track()], root = new Item(T.BIN, 'root'); let head = 5;
 const seq = { videoTracks: coll(V), audioTracks: coll(AU), getPlayerPosition: () => sc(head) };
+// historico do Premiere de mentira: cada passo sabe desfazer e refazer
+let H = [], hi = 0, volPasso = false; const passo = (un, re) => { H.length = hi; H.push({ un, re }); hi++; };
+{ const o = Track.prototype.overwriteClip; Track.prototype.overwriteClip = function (it, t) { o.call(this, it, t); const c = this.a[this.a.length - 1], v = c.lvl.setValue; c.lvl.setValue = function (x) { const b = this.v; v.call(this, x); if (volPasso) passo(() => { this.v = b; }, () => { this.v = x; }); }; passo(() => { this.a = this.a.filter((y) => y !== c); }, () => { this.a.push(c); }); }; }
+const qeU = { undoStackIndex: () => hi, undo() { if (hi) H[--hi].un(); }, redo() { if (hi < H.length) H[hi++].re(); } };
 const proj = { path: path.join(HOME, 'teste.prproj'), rootItem: root, activeSequence: seq, sequences: coll([seq]), importFiles: (L, x, bin) => L.forEach((f) => { const it = new Item(T.CLIP, path.basename(f), f); it.up = bin; bin.kids.push(it); }) };
 fs.writeFileSync(proj.path, 'x');
-const host = vm.createContext({ app: { version: '26', project: proj, projects: coll([proj]), bind() {}, enableQE() {} }, qe: { project: { getActiveSequence: () => ({ addTracks: () => AU.push(new Track()) }) } }, ProjectItemType: T, ExternalObject: function () {}, CSXSEvent: function () {}, $: { evalFile() {} } });
+const host = vm.createContext({ app: { version: '26', project: proj, projects: coll([proj]), bind() {}, enableQE() {} }, qe: { project: { ...qeU, getActiveSequence: () => ({ addTracks: () => AU.push(new Track()) }) } }, ProjectItemType: T, ExternalObject: function () {}, CSXSEvent: function () {}, $: { evalFile() {} } });
 vm.runInContext(fs.readFileSync(path.join(ROOT, 'jsx/host.jsx'), 'utf8'), host);
 const clips = () => AU.reduce((a, t, i) => a.concat(t.a.map((c) => ({ c, t: i }))), []);
 
@@ -135,6 +139,14 @@ const clips = () => AU.reduce((a, t, i) => a.concat(t.a.map((c) => ({ c, t: i })
   root.kids = root.kids.filter((k) => k !== item2); AU[2].a = []; await conf(); await page.evaluate(() => { const n = Date.now; Date.now = () => n() + 61000; return FS.media.sweep().then(() => { Date.now = n; }); }); ok(!fs.existsSync(f2) && fs.existsSync(cache2), 'passou um minuto: arquivo volta para o cache'); ok(fs.existsSync(f1), 'o outro som continua');
   root.kids.push(item2); AU[2].a = [clip2]; await conf(); ok(fs.existsSync(f2) && item2.fresh, 'refazer bem depois: o arquivo volta para o lugar');
   AU[1].a = []; AU[2].a = []; await conf(); ok(passos === 0 && fs.existsSync(f1), 'saiu da timeline: fica no projeto por enquanto'); const item1 = pasta().kids[0];
+  // Ctrl+Z com o foco no painel, logo depois de soltar (sem clicar na timeline)
+  { const nK = () => page.evaluate(() => /"keyCode":90/.test(window.__keys[window.__keys.length - 1])), quer = async (n, t) => { for (let i = 0; i < 40 && clips().length !== n; i++) await sleep(50); ok(clips().length === n, t, clips().length); };
+    H = []; hi = 0; let minha = 0; passo(() => { minha--; }, () => { minha++; }); minha = 1; // uma edicao da pessoa, antes do som
+    const n = clips().length, f = await dragIt('#sheet .drag'); await sleep(80); await drop(f, 2, 9); ok(await nK(), 'soltou: o painel pede o Ctrl+Z para ele'); await page.keyboard.press('Control+z');
+    await sleep(600); await quer(n, 'um Ctrl+Z no painel, mesmo na hora de soltar, tira o som'); ok(minha === 1, 'a edicao de antes do som nao foi desfeita');
+    await page.keyboard.press('Control+Shift+Z'); await quer(n + 1, 'um Ctrl+Shift+Z traz de volta'); await page.keyboard.press('Control+z'); await quer(n, 'e tira de novo'); ok(minha === 1, 'a edicao continua la');
+    await page.keyboard.press('Control+Shift+Z'); await quer(n + 1, 'de volta'); await page.locator('#db').fill('-18'); ok(!(await nK()), 'mexeu num ajuste: o Ctrl+Z do painel desliga'); await page.keyboard.press('Control+z'); await sleep(300); ok(clips().length === n + 1 && minha === 1, 'e nao desfaz nada sem querer');
+    qeU.undo(); H = []; hi = 0; await conf(); await page.locator('#ezero').click(); await page.evaluate((x) => FS.media.release(x), f); }
   // solto no painel Projeto: fica
   await page.locator('#eclose').click(); await page.locator('.tile').nth(3).hover(); await sleep(400); const f3 = await dragIt(3); await sleep(80); await drop(f3, -1); await page.waitForFunction(() => /painel Projeto/.test(document.querySelector('#toast').textContent), null, { timeout: 15000 }); await sleep(1700); await page.evaluate(() => FS.media.sweep()); ok(fs.existsSync(f3), 'solto no painel Projeto: fica guardado');
   ok(!(pasta() && pasta().kids.includes(item1)) && !fs.existsSync(f1), 'o som que saiu da timeline sai do projeto quando outro entra');
@@ -142,6 +154,9 @@ const clips = () => AU.reduce((a, t, i) => a.concat(t.a.map((c) => ({ c, t: i })
   await page.locator('.tile').nth(4).hover(); await sleep(400); const f4 = await dragIt(4); await sleep(80); await drop(f4, null); await sleep(9500); for (let i = 0; i < 20 && fs.existsSync(f4); i++) { await page.evaluate(() => FS.media.sweep()); await sleep(250); } ok(fs.existsSync(f3), 'solto no painel Projeto: continua la depois de outro som'); ok(!fs.existsSync(f4), 'soltou fora do Premiere: arquivo volta para o cache');
   // inserir na agulha
   V[0].overwriteClip(new Item(T.CLIP, 'video', 'C:/v.mp4'), 0); AU[0].overwriteClip(V[0].a[0].projectItem, 0); AU[1].lock = true; await page.locator('.tile').nth(5).click({ button: 'right' }); await shot('6-menu'); const n0 = clips().length; await page.getByText('Inserir na agulha').click(); await page.waitForFunction(() => /Entrou na A/.test(document.querySelector('#toast').textContent), null, { timeout: 8000 }); const nw = clips().find((x) => x.c.start.seconds === 5); ok(clips().length === n0 + 1 && nw && nw.t >= 2, 'inserir na agulha: pula faixa ocupada e com cadeado', nw && 'A' + (nw.t + 1)); AU[1].lock = false;
+  // inserido pelo botao: pode deixar mais de um passo, e um Ctrl+Z tira tudo
+  { volPasso = true; const n = clips().length, V0 = V[0].a; V[0].a = []; await page.locator('.tile').nth(8).click({ button: 'right' }); await page.getByText('Inserir na agulha').click(); for (let i = 0; i < 80 && clips().length === n; i++) await sleep(100); await sleep(300); const h1 = hi; await page.keyboard.press('Control+z'); for (let i = 0; i < 40 && clips().length !== n; i++) await sleep(50); ok(clips().length === n && h1 - hi === 2, 'inserir na agulha: um Ctrl+Z tira, mesmo com dois passos', h1 - hi);
+    await page.keyboard.press('Control+Shift+Z'); await sleep(300); ok(clips().length === n + 1 && hi === h1, 'e um Ctrl+Shift+Z refaz os dois'); await page.keyboard.press('Control+z'); await sleep(300); volPasso = false; V[0].a = V0; }
   // baixar + Ctrl+Z nao tira
   await page.locator('.tile').nth(6).click({ button: 'right' }); await page.locator('#menu').getByText('Baixar').click(); await page.waitForFunction(() => /Baixado/.test(document.querySelector('#toast').textContent), null, { timeout: 8000 }); ok(true, 'baixar', await page.locator('#toast').textContent());
   await page.locator('.tile').nth(7).hover(); await page.locator('.tile').nth(7).locator('.star').click();
@@ -153,7 +168,7 @@ const clips = () => AU.reduce((a, t, i) => a.concat(t.a.map((c) => ({ c, t: i })
   // favoritos: aba propria, mais usados primeiro
   await page.getByRole('button', { name: 'Favoritos', exact: true }).click(); ok(await page.locator('.tile').count() === 1, 'aba Favoritos');
   await page.getByRole('button', { name: 'Em alta', exact: true }).click(); await page.waitForSelector('.tile'); for (const i of [8, 3, 5]) { await page.locator('.tile').nth(i).hover(); await page.locator('.tile').nth(i).locator('.star').click(); }
-  const ids = await page.locator('.tile').evaluateAll((L) => L.map((e) => e.dataset.id)), un = await page.evaluate((L) => L.map((i) => FS.uses.get(i)), ids); ok(un[3] === 3 && un[5] === 1 && un[8] === 0, 'conta os usos', un.slice(0, 9).join(' '));
+  const ids = await page.locator('.tile').evaluateAll((L) => L.map((e) => e.dataset.id)), un = await page.evaluate((L) => L.map((i) => FS.uses.get(i)), ids); ok(un[3] === 4 && un[5] === 1 && un[8] === 1 && un[7] === 0, 'conta os usos', un.slice(0, 9).join(' '));
   await page.locator('.tile').nth(3).click({ button: 'right' }); await page.getByText('Inserir na agulha').click(); await page.waitForFunction((i) => FS.uses.get(i) === 4, ids[3], { timeout: 8000 });
   await page.getByRole('button', { name: 'Favoritos', exact: true }).click(); await sleep(300); const fo = await page.locator('.tile').evaluateAll((L) => L.map((e) => e.dataset.id)); ok(fo.join() === [ids[3], ids[5], ids[8], ids[7]].join(), 'os mais usados primeiro'); await shot('16-favoritos');
   ok(await page.evaluate(() => { const n = document.querySelector('nav'); return n.scrollWidth <= n.clientWidth; }), 'as 5 abas cabem na largura padrao');

@@ -150,7 +150,7 @@
     });
     el.addEventListener('dragend', async function () {
       if (!file) return; const f = file, d = db; file = null; let r;
-      try { r = await M.dropped(f, snap, d); } finally { dragging = false; }
+      try { const p = M.dropped(f, snap, d); entered(f, p); r = await p; } finally { dragging = false; }
       if (!r) { if (!FS.history.has(s.id) && !FS.favs.has(s.id)) M.pin(s.id, false); $('#toast').classList.remove('on'); return; }
       used(s, f, d);
       if (r.where && !r.vol) toast('Entrou na ' + r.where + ', mas não consegui ajustar o volume. Coloque ' + E.dbt(d) + ' no clipe.', true);
@@ -158,13 +158,38 @@
     });
   }
   function used(s, file, db) { M.pin(s.id, true); FS.history.add(s, 'u', file, db); FS.uses.add(s.id); if (view.tab === 'hist' && !view.q) show(); }
+  // ---------- Ctrl+Z com o foco no painel ----------
+  // Depois de arrastar, o foco fica no painel: a tecla chega aqui e o painel pede ao Premiere para desfazer.
+  // So vale depois que um som entrou; mexer num ajuste desliga (editor.js), ate o proximo som entrar.
+  let armed = false, last = null, redo = null, line = Promise.resolve(); // uma coisa de cada vez, na ordem das teclas
+  function entered(file, p) {
+    armed = true; FS.undoKeys(true);
+    line = line.then(function () { return p; }).then(async function (r) {
+      redo = null; last = null;
+      if (!r) { armed = false; FS.undoKeys(false); return; } // soltou fora do Premiere
+      const x = await FS.host('fs_undoAt'); if (x.ok) last = { file: file, at: x.value };
+    }).catch(function (e) { armed = false; FS.undoKeys(false); FS.log('desfazer:', e.message); });
+  }
+  async function undoRedo(again) {
+    if (!armed) return;
+    const r = again ? await FS.host('fs_redo', redo ? [redo.n, redo.at] : ['1', '-2']) : await FS.host('fs_undo', last ? [last.file, last.at] : ['', '-2']);
+    if (!r.ok) { FS.log('desfazer:', r.error); toast('Clique na timeline para usar o Ctrl+Z', true); return; }
+    const v = r.value.split('|'), n = Number(v[0]);
+    if (again) { redo = null; if (last && n) last.at = v[1]; } else if (n) redo = { n: v[0], at: v[1] };
+    toast(n ? (again ? 'Refeito no Premiere' : 'Desfeito no Premiere') : (again ? 'Nada para refazer' : 'Nada para desfazer'));
+  }
+  document.addEventListener('keydown', function (ev) {
+    if (!ev.ctrlKey || ev.altKey || ev.key.toLowerCase() !== 'z' || !FS.undoKeys.on() || FS.isField(document.activeElement)) return;
+    ev.preventDefault(); if (ev.repeat) return; // segurar a tecla nao sai desfazendo tudo
+    const again = ev.shiftKey; line = line.then(function () { return undoRedo(again); }).catch(function (e) { FS.log('desfazer:', e.message); });
+  });
   // soltar um arquivo no painel nao pode trocar a tela por ele
   ['dragover', 'drop'].forEach(function (k) { document.addEventListener(k, function (ev) { ev.preventDefault(); if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'none'; }); });
 
   let inserting = false;
   async function insert(s) {
     if (inserting) return; inserting = true;
-    try { await M.load(s); const db = E.gainOf(s), r = await M.insert(s, E.rangeOf(s), db); used(s, r.file, db); toast('Entrou na ' + r.where + ' com ' + E.dbt(db)); }
+    try { await M.load(s); const db = E.gainOf(s), r = await M.insert(s, E.rangeOf(s), db); entered(r.file, Promise.resolve(r)); used(s, r.file, db); toast('Entrou na ' + r.where + ' com ' + E.dbt(db)); }
     catch (e) { toast(why(e), true); } finally { inserting = false; }
   }
   async function download(s) {

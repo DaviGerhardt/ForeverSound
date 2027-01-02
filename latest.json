@@ -1,4 +1,4 @@
 {
-  "version": "0.1.5",
-  "notes": "Arrastar a agulha toca o som, como no Premiere. X para tirar uma busca da lista de recentes."
+  "version": "0.1.6",
+  "notes": "Ctrl+Z e Ctrl+Shift+Z funcionam logo depois de arrastar, sem clicar na timeline."
 }

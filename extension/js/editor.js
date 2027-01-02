@@ -123,6 +123,7 @@
   let loop = false, liveT = 0;
   // o ajuste mudou: guarda, redesenha e vale na hora no que esta tocando
   function change(p, live) {
+    FS.undoKeys(false); // mexeu no ajuste: o Ctrl+Z daqui nao pode desfazer algo da timeline sem querer
     FS.edits.set(S.id, p); paint(); clearTimeout(liveT);
     const go = function () { if (!S || !a) return; const st = A.state(); if (st.id === S.id) { A.region(rangeOf(S)); A.gain(gainOf(S)); } tick(); };
     if (live) liveT = setTimeout(go, 70); else go();
