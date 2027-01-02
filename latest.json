@@ -1,4 +1,4 @@
 {
-  "version": "0.1.4",
-  "notes": "Atualizar não pede mais para fechar o Premiere."
+  "version": "0.1.5",
+  "notes": "Arrastar a agulha toca o som, como no Premiere. X para tirar uma busca da lista de recentes."
 }

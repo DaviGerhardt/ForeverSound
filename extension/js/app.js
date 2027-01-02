@@ -345,8 +345,17 @@
   const plain = function (s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
   function bold(n, t) { const N = Array.from(n), T = plain(t), p = N.map(plain); for (let i = 0; i < N.length; i++) { let s = ''; for (let j = i; j < N.length && s.length < T.length; j++) { s += p[j]; if (s === T) return esc(N.slice(0, i).join('')) + '<b>' + esc(N.slice(i, j + 1).join('')) + '</b>' + esc(N.slice(j + 1).join('')); } } return esc(n); }
   function drawSug(title, L, t) {
+    L = L.filter(function (x) { return !x.r || FS.recent.all().indexOf(x.n) >= 0; }); // tirou no X enquanto o site respondia
     sugL = L; pick = -1; sug.hidden = !L.length || document.activeElement !== q; if (sug.hidden) return;
-    sug.innerHTML = '<p>' + title + '</p>'; L.forEach(function (x) { const b = mk('button', '', icon(x.r ? 'clock' : 'search', 15) + '<span>' + bold(x.n, t) + '</span>'); b.addEventListener('mousedown', function (ev) { ev.preventDefault(); search(x.n); }); sug.appendChild(b); });
+    sug.innerHTML = '<p>' + title + '</p>'; L.forEach(function (x) {
+      const row = mk('div', 'sr'), b = mk('button', 'si', icon(x.r ? 'clock' : 'search', 15) + '<span>' + bold(x.n, t) + '</span>'); b.addEventListener('mousedown', function (ev) { ev.preventDefault(); search(x.n); }); row.appendChild(b);
+      if (x.r) { // tira so esta busca da lista; a lista continua aberta
+        const d = mk('button', 'sx', icon('x', 12)); d.title = 'Tirar das buscas recentes'; d.setAttribute('aria-label', 'Tirar das buscas recentes: ' + x.n);
+        d.addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); if (ev.button === 0) { FS.recent.del(x.n); drawSug(title, L, t); } });
+        row.appendChild(d);
+      }
+      sug.appendChild(row);
+    });
   }
   function suggest() {
     clearTimeout(sugT); const t = q.value.trim(), my = ++sugN; $('#qx').hidden = !q.value;
@@ -366,7 +375,7 @@
     ev.stopPropagation();
     if (ev.key === 'Enter') search(pick >= 0 && !sug.hidden ? sugL[pick].n : q.value);
     else if (ev.key === 'Escape') { if (sug.hidden) q.blur(); sug.hidden = true; }
-    else if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && !sug.hidden) { ev.preventDefault(); const B = sug.querySelectorAll('button'); pick = (pick + (ev.key === 'ArrowDown' ? 1 : -1) + B.length + (pick < 0 && ev.key === 'ArrowUp' ? 1 : 0)) % B.length; B.forEach(function (b, i) { b.classList.toggle('k', i === pick); }); B[pick].scrollIntoView({ block: 'nearest' }); }
+    else if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && !sug.hidden) { ev.preventDefault(); const B = sug.querySelectorAll('.si'); pick = (pick + (ev.key === 'ArrowDown' ? 1 : -1) + B.length + (pick < 0 && ev.key === 'ArrowUp' ? 1 : 0)) % B.length; B.forEach(function (b, i) { b.classList.toggle('k', i === pick); }); B[pick].scrollIntoView({ block: 'nearest' }); }
   });
   $('#qx').addEventListener('click', function () { q.value = ''; if (view.q) go({}); else { this.hidden = true; q.focus(); suggest(); } });
 

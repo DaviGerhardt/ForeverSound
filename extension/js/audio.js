@@ -137,12 +137,35 @@
   }
   function halt() {
     const s = P.src, g = P.g; P.src = null; P.g = null;
-    if (!s) return;
+    if (s) fade(s, g);
+  }
+  // 5 ms para baixar: parar no meio da onda estala
+  function fade(s, g) {
     s.onended = null;
-    // 5 ms para baixar: parar no meio da onda estala
     try { const t = ctx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.005); s.stop(t + 0.01); } catch (e) { try { s.stop(); } catch (x) {} }
   }
+  // Arrastando a agulha: toca um pedacinho de onde ela passou, um emendado no outro. Mouse parado = silencio.
+  // Fora do trecho tambem toca, para dar para achar o ponto do corte.
+  const GR = 0.11, EVERY = 50;
+  let gr = null, grT = 0, grAt = 0;
+  function hush() { clearTimeout(grT); grT = 0; if (gr) { fade(gr.s, gr.g); gr = null; } }
+  function grain() {
+    grT = 0; if (!P.a || P.playing) return;
+    const c = wake(), a = P.a, r = P.r, t = P.pos;
+    if (c.state !== 'running') { c.resume().then(function () { if (!grT) grT = setTimeout(grain, 0); }, function () {}); return; }
+    grAt = performance.now();
+    const i0 = Math.round(t * SR), n = Math.min(a.len - i0, Math.round(GR * SR)), up = 384, dn = 1440;
+    if (n < 96) return;
+    let k = 1; // o fade do trecho tambem vale aqui
+    if (t >= r.a && t <= r.b) { if (r.fi && t < r.a + r.fi) k = Math.sin((t - r.a) / r.fi * Math.PI / 2); if (r.fo && t > r.b - r.fo) k *= Math.sin((r.b - t) / r.fo * Math.PI / 2); }
+    const buf = c.createBuffer(a.ch.length, n, SR), s = c.createBufferSource(), g = c.createGain();
+    a.ch.forEach(function (d, j) { const o = d.slice(i0, i0 + n); for (let i = 0; i < n; i++) o[i] *= k * Math.min(1, i / up, (n - 1 - i) / dn); buf.copyToChannel(o, j); });
+    if (gr) fade(gr.s, gr.g);
+    s.buffer = buf; g.gain.value = gain(); s.connect(g); g.connect(c.destination); s.start();
+    const me = gr = { s: s, g: g }; s.onended = function () { if (gr === me) gr = null; };
+  }
   function go(from) {
+    hush();
     const c = wake(), len = P.r.b - P.r.a;
     halt();
     const ch = segment(P.a, P.r), buf = c.createBuffer(ch.length, ch[0].length, SR);
@@ -174,9 +197,12 @@
       go(inside ? P.pos : P.r.a); if (A.onChange) A.onChange();
     },
     pause: function () { if (!P.playing) return; const p = pos(); P.playing = false; P.n++; halt(); P.pos = p; if (A.onChange) A.onChange(); },
-    stop: function () { P.playing = false; P.n++; halt(); P.id = null; P.a = null; if (A.onChange) A.onChange(); },
+    stop: function () { hush(); P.playing = false; P.n++; halt(); P.id = null; P.a = null; if (A.onChange) A.onChange(); },
     // leva a agulha (para se estava tocando)
-    seek: function (t) { if (P.playing) A.pause(); P.pos = Math.max(0, Math.min(P.a ? P.a.dur : 0, t)); },
+    seek: function (t) { if (P.playing) A.pause(); const p = P.pos; P.pos = Math.max(0, Math.min(P.a ? P.a.dur : 0, t)); return p; },
+    // leva a agulha tocando o que passa embaixo dela, como no Premiere
+    scrub: function (t) { const p = A.seek(t); if (Math.abs(P.pos - p) > 0.0005 && !grT) grT = setTimeout(grain, Math.max(0, EVERY - (performance.now() - grAt))); },
+    ready: wake,
     // o trecho ou os fades mudaram: vale na hora, sem parar
     region: function (r) {
       const o = P.r; if (o && o.a === r.a && o.b === r.b && o.fi === r.fi && o.fo === r.fo) return;

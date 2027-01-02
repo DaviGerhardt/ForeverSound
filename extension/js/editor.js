@@ -142,10 +142,12 @@
     const w = els.wave;
     w.addEventListener('pointerdown', function (ev) { // clicar ou arrastar leva a agulha; ela gruda nas barrinhas
       if (ev.button !== 0 || ev.target.closest('.hd,.fh')) return;
-      arm(tAt(ev)); const go = function (e) {
+      A.ready(); arm(tAt(ev)); let moved = false; // so o clique nao faz barulho; arrastar toca
+      const go = function (e) {
+        if (Math.abs(e.clientX - ev.clientX) >= 2) moved = true;
         let t = tAt(e); const R = rangeOf(S); let s = false;
         if (!e.ctrlKey) { if (near(t, R.a)) { t = R.a; s = true; } else if (near(t, R.b)) { t = R.b; s = true; } }
-        els.nd.classList.toggle('snap', s); A.seek(t); tick(); box.sync();
+        els.nd.classList.toggle('snap', s); if (moved) A.scrub(t); else A.seek(t); tick(); box.sync();
       };
       free = true; go(ev); drag(ev, go, function () { els.nd.classList.remove('snap'); });
     });

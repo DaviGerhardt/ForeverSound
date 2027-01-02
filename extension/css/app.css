@@ -18,8 +18,8 @@ header{display:flex;align-items:center;gap:10px;padding:0 8px 0 14px;height:50px
 #q{flex:1;min-width:0;border:0;outline:0;background:none;color:#e7e9ed;font:inherit}#q::placeholder{color:#8b919e}
 #sug{position:absolute;left:14px;right:14px;top:50px;padding:6px;border-radius:14px;background:#181b22;border:1px solid #2c313b;box-shadow:0 18px 44px rgba(0,0,0,.55);animation:rise .2s;max-height:60vh;overflow-y:auto}
 #sug p{margin:0;padding:6px 10px 4px;font-size:12px;color:#9aa0ac}
-#sug button{width:100%;min-height:40px;display:flex;align-items:center;gap:11px;padding:0 10px;border-radius:9px;text-align:left;color:#a0a6b1}
-#sug button:hover,#sug button.k{background:#232836}#sug span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#sug b{font-weight:650;color:#e7e9ed}
+#sug .sr{display:flex;align-items:center;border-radius:9px}#sug .si{flex:1;min-width:0;min-height:40px;display:flex;align-items:center;gap:11px;padding:0 10px;border-radius:9px;text-align:left;color:#a0a6b1}
+#sug .sr:hover,#sug .si.k{background:#232836}#sug .sx{flex:none;width:36px;height:40px;display:grid;place-items:center;border-radius:9px;color:#7d8491}#sug .sx:hover{color:#fff;background:#323849}#sug span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#sug b{font-weight:650;color:#e7e9ed}
 nav{display:flex;gap:2px;margin-top:6px;overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}
 nav button{height:40px;padding:0 10px;font-weight:600;font-size:13.5px;white-space:nowrap;color:#a0a6b1}nav button:hover{color:#e7e9ed}
 nav button.on{color:#e7e9ed;box-shadow:inset 0 -2px 0 #7d9bff}

@@ -66,5 +66,6 @@
   FS.recent = {
     all: function () { return rec; },
     add: function (q) { rec = [q].concat(rec.filter(function (x) { return x.toLowerCase() !== q.toLowerCase(); })).slice(0, 8); save(FS.paths.recent, rec); },
+    del: function (q) { rec = rec.filter(function (x) { return x !== q; }); save(FS.paths.recent, rec); },
   };
 })();
